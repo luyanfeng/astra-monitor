@@ -2420,3 +2420,14 @@ msgstr "概览"
 #~ msgstr ""
 #~ "实验性 posix_spawn() 子进程监控。\n"
 #~ "这可能有助于解决 UI 性能问题。"
+
+#: src/network/networkMonitor.js
+msgid "Unknown TCP traffic"
+msgstr "未知 TCP 流量"
+
+#: src/network/networkMonitor.js
+msgid ""
+"Traffic that could not be attributed to any process, e.g. a root process "
+"like a local proxy, or a container"
+msgstr ""
+"无法归因到任何进程的流量,例如 root 进程(如本机代理)或容器产生的流量"

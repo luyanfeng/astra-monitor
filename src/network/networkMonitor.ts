@@ -24,6 +24,7 @@ import Gio from 'gi://Gio';
 import Config from '../config.js';
 import Utils from '../utils/utils.js';
 import Monitor from '../monitor.js';
+import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import CancellableTaskManager from '../utils/cancellableTaskManager.js';
 import PromiseValueHolder, { PromiseValueHolderStore } from '../utils/promiseValueHolder.js';
 import ContinuousTaskManager, {
@@ -1062,6 +1063,8 @@ export default class NetworkMonitor extends Monitor {
         if(!data.result) return;
 
         const topProcesses = [];
+        let unknownSentKB: number = 0;
+        let unknownRecvKB: number = 0;
 
         try {
             const output = data.result;
@@ -1104,8 +1107,17 @@ export default class NetworkMonitor extends Monitor {
                 const uid = parseInt(processInfo[processInfo.length - 1], 10);
                 if(Number.isNaN(uid)) continue;
 
-                // nethogs reports unattributed traffic (unknown TCP, connections) as pid/uid 0
-                if(pid === 0 && uid === 0) continue;
+                // nethogs reports unattributed traffic (unknown TCP, connections) as pid/uid 0:
+                // aggregate it into a single row instead of dropping it, so the top processes
+                // list accounts for the traffic it can't attribute (root processes, containers,
+                // traffic through a local proxy on the loopback device, ...)
+                if(pid === 0 && uid === 0) {
+                    const sent = parseFloat(sentField.replace(/^"|"$/g, ''));
+                    if(!Number.isNaN(sent)) unknownSentKB += sent;
+                    const received = parseFloat(receivedField.replace(/^"|"$/g, ''));
+                    if(!Number.isNaN(received)) unknownRecvKB += received;
+                    continue;
+                }
 
                 const cmd = processInfo.slice(0, -2).join('/');
                 const exec = Utils.extractCommandName(cmd);
@@ -1134,6 +1146,24 @@ export default class NetworkMonitor extends Monitor {
                 };
 
                 topProcesses.push({ process, upload, download });
+            }
+
+            // Unattributed traffic (e.g. a root process like a local proxy, or a container):
+            // shown as its own row so the top processes list still accounts for it
+            const unknownSent = Math.floor(unknownSentKB * 1024);
+            const unknownRecv = Math.floor(unknownRecvKB * 1024);
+            if(unknownSent > 0 || unknownRecv > 0) {
+                topProcesses.push({
+                    process: {
+                        pid: 0,
+                        exec: _('Unknown TCP traffic'),
+                        cmd: _(
+                            'Traffic that could not be attributed to any process, e.g. a root process like a local proxy, or a container'
+                        ),
+                    },
+                    upload: unknownSent,
+                    download: unknownRecv,
+                });
             }
 
             topProcesses.sort((a, b) => b.upload + b.download - (a.upload + a.download));
